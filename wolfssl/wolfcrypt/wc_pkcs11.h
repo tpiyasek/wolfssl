@@ -48,6 +48,7 @@ enum Pkcs11InterfaceVersionType {
 typedef struct Pkcs11Dev {
 #if !defined(HAVE_PKCS11_STATIC) && !defined(HAVE_PKCS11_V3_STATIC)
     void*             dlHandle;         /* Handle to library  */
+    byte              useNodelete:1;    /* Enable RTLD_NODELETE */
 #endif
     CK_FUNCTION_LIST* func;             /* Array of functions */
     void*             heap;
@@ -88,6 +89,9 @@ WOLFSSL_API int wc_Pkcs11_Initialize_ex(Pkcs11Dev* dev, const char* library,
                                         void* heap, CK_RV* rvp);
 WOLFSSL_API int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
     void* heap, int* version, const char* interfaceName, CK_RV* rvp);
+
+WOLFSSL_API int wc_Pkcs11_UseNodelete(Pkcs11Dev* dev, int enable);
+
 WOLFSSL_API void wc_Pkcs11_Finalize(Pkcs11Dev* dev);
 
 WOLFSSL_API int wc_Pkcs11Token_Init(Pkcs11Token* token, Pkcs11Dev* dev,

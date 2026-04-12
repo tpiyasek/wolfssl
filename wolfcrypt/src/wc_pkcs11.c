@@ -686,7 +686,18 @@ int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
         }
 #else
         /* Load dynamic library */
-        dev->dlHandle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+        {
+            int flags = RTLD_NOW | RTLD_LOCAL;
+
+#ifdef RTLD_NODELETE
+            if (dev->useNodelete) {
+                flags |= RTLD_NODELETE;
+            }
+#endif
+
+            dev->dlHandle = dlopen(library, flags);
+        }
+
         if (dev->dlHandle == NULL) {
             WOLFSSL_MSG(dlerror());
             ret = BAD_PATH_ERROR;
@@ -830,6 +841,39 @@ int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
     }
 
     return ret;
+}
+
+/**
+ * Enable RTLD_NODELETE for PKCS#11 dynamic loading.
+ *
+ * Disabled by default. Call before PKCS#11 initialization. When enabled,
+ * the PKCS#11 module is loaded with RTLD_NODELETE when available,
+ * avoiding repeated load/unload cycles. The module may remain loaded
+ * until process exit. Has no effect for static PKCS#11 builds.
+ *
+ * @param  [in]  dev     Device object.
+ * @param  [in]  enable  1 to enable, 0 to disable.
+ *
+ * @return 0 on success.
+ * @return BAD_FUNC_ARG if dev is NULL.
+ * @return BAD_STATE_E if the PKCS#11 module is already loaded.
+ */
+int wc_Pkcs11_UseNodelete(Pkcs11Dev* dev, int enable)
+{
+    if (dev == NULL) {
+        return BAD_FUNC_ARG;
+    }
+
+#if !defined(HAVE_PKCS11_STATIC) && !defined(HAVE_PKCS11_V3_STATIC)
+    if (dev->dlHandle != NULL) {
+        return BAD_STATE_E;
+    }
+    dev->useNodelete = (enable != 0) ? 1U : 0U;
+#else
+    (void)enable;
+#endif
+
+    return 0;
 }
 
 /**
