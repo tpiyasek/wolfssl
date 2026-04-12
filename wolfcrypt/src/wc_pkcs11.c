@@ -559,6 +559,7 @@ int wc_Pkcs11_Initialize_ex(Pkcs11Dev* dev, const char* library, void* heap,
 
 /**
  * Load library, get function list and initialize PKCS#11.
+ * Internal helper used by public initialization APIs.
  *
  * @param  [in]     dev           Device object.
  * @param  [in]     library       Library name including path.
@@ -567,15 +568,18 @@ int wc_Pkcs11_Initialize_ex(Pkcs11Dev* dev, const char* library, void* heap,
  *                                On out, actual obtained version of interface.
  * @param  [in]     interfaceName Name of the interface to use.
  * @param  [out]    rvp           PKCS#11 return value. Last return value seen.
- *                              May be NULL.
+ *                                May be NULL.
+ * @param  [in]     useNodelete   Non-zero to enable RTLD_NODELETE when
+ *                                available for dynamic PKCS#11 loading.
  * @return  BAD_FUNC_ARG when dev or library are NULL pointers.
  * @return  BAD_PATH_ERROR when dynamic library cannot be opened.
  * @return  WC_INIT_E when the initialization PKCS#11 fails.
  * @return  WC_HW_E when unable to get PKCS#11 function list.
  * @return  0 on success.
  */
-int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
-    void* heap, int* version, const char* interfaceName, CK_RV* rvp)
+static int wc_Pkcs11_Initialize_v3_int(Pkcs11Dev* dev, const char* library,
+    void* heap, int* version, const char* interfaceName, CK_RV* rvp,
+    int useNodelete)
 {
     int                  ret = 0;
     CK_RV                rv = CKR_OK;
@@ -591,6 +595,8 @@ int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
 #if !defined(HAVE_PKCS11_STATIC) && !defined(HAVE_PKCS11_V3_STATIC)
     if (library == NULL)
         ret = BAD_FUNC_ARG;
+#else
+    (void)useNodelete;
 #endif
 
     if (ret == 0) {
@@ -686,7 +692,17 @@ int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
         }
 #else
         /* Load dynamic library */
-        dev->dlHandle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+        {
+            int flags = RTLD_NOW | RTLD_LOCAL;
+
+#ifdef RTLD_NODELETE
+            if (useNodelete) {
+                flags |= RTLD_NODELETE;
+            }
+#endif
+
+            dev->dlHandle = dlopen(library, flags);
+        }
         if (dev->dlHandle == NULL) {
             WOLFSSL_MSG(dlerror());
             ret = BAD_PATH_ERROR;
@@ -830,6 +846,61 @@ int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
     }
 
     return ret;
+}
+
+/**
+ * Load library, get function list and initialize PKCS#11.
+ *
+ * @param  [in]     dev           Device object.
+ * @param  [in]     library       Library name including path.
+ * @param  [in]     heap          Heap hint.
+ * @param  [in,out] version       On in, desired version of interface.
+ *                                On out, actual obtained version of interface.
+ * @param  [in]     interfaceName Name of the interface to use.
+ * @param  [out]    rvp           PKCS#11 return value. Last return value seen.
+ *                                May be NULL.
+ * @return  BAD_FUNC_ARG when dev or library are NULL pointers.
+ * @return  BAD_PATH_ERROR when dynamic library cannot be opened.
+ * @return  WC_INIT_E when the initialization PKCS#11 fails.
+ * @return  WC_HW_E when unable to get PKCS#11 function list.
+ * @return  0 on success.
+ */
+int wc_Pkcs11_Initialize_v3(Pkcs11Dev* dev, const char* library,
+    void* heap, int* version, const char* interfaceName, CK_RV* rvp)
+{
+    return wc_Pkcs11_Initialize_v3_int(dev, library, heap, version,
+        interfaceName, rvp, 0);
+}
+
+/**
+ * Load library, get function list and initialize PKCS#11.
+ *
+ * When useNodelete is non-zero, the PKCS#11 module is loaded with
+ * RTLD_NODELETE when available, avoiding repeated load/unload cycles.
+ * The module may remain loaded until process exit. Has no effect for
+ * static PKCS#11 builds.
+ *
+ * @param  [in]     dev           Device object.
+ * @param  [in]     library       Library name including path.
+ * @param  [in]     heap          Heap hint.
+ * @param  [in,out] version       On in, desired version of interface.
+ *                                On out, actual obtained version of interface.
+ *                                May be NULL.
+ * @param  [in]     interfaceName Name of the interface to use. May be NULL.
+ * @param  [out]    rvp           PKCS#11 return value. Last return value seen.
+ *                                May be NULL.
+ * @param  [in]     useNodelete   Non-zero to enable RTLD_NODELETE.
+ * @return  BAD_FUNC_ARG when dev or library are NULL pointers.
+ * @return  BAD_PATH_ERROR when dynamic library cannot be opened.
+ * @return  WC_INIT_E when the initialization PKCS#11 fails.
+ * @return  WC_HW_E when unable to get PKCS#11 function list.
+ * @return  0 on success.
+ */
+int wc_Pkcs11_Initialize_ex2(Pkcs11Dev* dev, const char* library, void* heap,
+    int* version, const char* interfaceName, CK_RV* rvp, int useNodelete)
+{
+    return wc_Pkcs11_Initialize_v3_int(dev, library, heap, version,
+        interfaceName, rvp, useNodelete);
 }
 
 /**
